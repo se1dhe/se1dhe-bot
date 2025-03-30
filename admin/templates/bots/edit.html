@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Редактирование бота - SE1DHE Bot Admin{% endblock %}
+
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote-bs4.min.css" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="mt-4">Редактирование бота: {{ bot.name }}</h1>
+    <a href="/bots/page" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Назад к списку
+    </a>
+</div>
+
+<div class="card shadow mb-4">
+    <div class="card-header py-3">
+        <h6 class="m-0 font-weight-bold text-primary">Информация о боте</h6>
+    </div>
+    <div class="card-body">
+        <form id="edit-bot-form" class="bot-form" enctype="multipart/form-data">
+            <input type="hidden" id="bot-id" value="{{ bot.id }}">
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group mb-3">
+                        <label for="name">Название бота</label>
+                        <input type="text" class="form-control" id="name" name="name" value="{{ bot.name }}" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="category_id">Категория</label>
+                        <select class="form-control" id="category_id" name="category_id">
+                            <option value="">Без категории</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}" {% if bot.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div id="category-discount-info" class="form-text text-success" style="display: none;"></div>
+                        <input type="hidden" id="category-discount" value="0">
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group mb-3">
+                                <label for="price">Цена</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="price" name="price" step="0.01" min="0" value="{{ bot.price }}" required>
+                                    <div class="input-group-append">
+                                        <span class="input-group-text">₽</span>
+                                    </div>
+                                </div>
+                                <div id="price-container" class="form-text text-success" style="display: none;">
+                                    Цена со скидкой: <span id="final-price">0.00 ₽</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group mb-3">
+                                <label for="discount">Скидка (%)</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="discount" name="discount" min="0" max="100" value="{{ bot.discount }}">
+                                    <div class="input-group-append">
+                                        <span class="input-group-text">%</span>
+                                    </div>
+                                </div>
+                                <div class="form-text">Если не указано, используется скидка категории</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="support_group_link">Ссылка на группу поддержки</label>
+                        <div class="input-group">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text">https://t.me/</span>
+                            </div>
+                            <input type="text" class="form-control" id="support_group_link" name="support_group_link"
+                                   placeholder="username" value="{{ bot.support_group_link }}">
+                        </div>
+                        <small class="form-text text-muted">Введите имя пользователя или группы в Telegram</small>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="archive_file">Архив с ботом</label>
+                        <div class="custom-file">
+                            <input type="file" class="custom-file-input" id="archive_file" name="archive_file" accept=".zip,.rar,.7z">
+                            <label class="custom-file-label" for="archive_file">
+                                {% if bot.archive_path %}
+                                Выбран файл: {{ bot.archive_path.split('/')[-1] }}
+                                {% else %}
+                                Выберите файл
+                                {% endif %}
+                            </label>
+                        </div>
+                        <small class="form-text text-muted">Загрузите ZIP-архив с файлами бота</small>
+                        {% if bot.archive_path %}
+                        <div class="mt-1">
+                            <small class="text-success">Загружен архив бота. При загрузке нового файла старый будет заменен.</small>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="form-group mb-3">
+                        <label for="description">Описание</label>
+                        <textarea class="form-control" id="description" name="description" rows="5" required>{{ bot.description }}</textarea>
+                        <small class="form-text text-muted">Поддерживается базовый HTML-форматирование</small>
+                    </div>
+
+                    <!-- Скриншоты и изображения -->
+                    <div class="form-group mb-3">
+                        <label>Скриншоты и изображения</label>
+                        <div class="custom-file mb-2">
+                            <input type="file" class="custom-file-input" id="bot-images" multiple accept="image/*">
+                            <label class="custom-file-label" for="bot-images">Выберите изображения...</label>
+                        </div>
+                        <small class="form-text text-muted">Вы можете загрузить несколько изображений (максимум 5)</small>
+
+                        <div id="image-preview" class="d-flex flex-wrap mt-2">
+                            {% for media in media_files %}
+                            <div class="image-item m-2 position-relative">
+                                <img src="{{ media.url }}" class="img-thumbnail" style="max-height: 100px; max-width: 150px;">
+                                <button type="button" class="btn btn-sm btn-danger position-absolute" style="top: 0; right: 0;"
+                                        onclick="deleteMedia({{ media.id }}, this)">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                                <input type="hidden" name="existing_media[]" value="{{ media.id }}">
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group mt-4">
+                <label for="readme_content">README (инструкция)</label>
+                <textarea class="form-control" id="readme_content" name="readme_content" rows="10">
+                    {% if bot.readme_url %}
+                    <!-- Здесь должен быть контент README, который нужно загрузить отдельно -->
+                    <!-- В реальном приложении сюда можно подставить HTML-контент, полученный от Telegraph API -->
+                    {% endif %}
+                </textarea>
+                <small class="form-text text-muted">HTML-разметка для инструкции. Будет опубликована на Telegra.ph</small>
+                {% if bot.readme_url %}
+                <div class="mt-1">
+                    <a href="{{ bot.readme_url }}" target="_blank" class="text-success">
+                        <i class="fas fa-external-link-alt"></i> Просмотреть текущий README
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+
+            <hr>
+            <div class="form-group mb-3">
+                <div class="custom-control custom-checkbox">
+                    <input type="checkbox" class="custom-control-input" id="preview_bot" name="preview_bot">
+                    <label class="custom-control-label" for="preview_bot">Предварительный просмотр перед публикацией</label>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between">
+                <a href="/bots/page" class="btn btn-secondary">Отмена</a>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Модальное окно предпросмотра (такое же, как в create.html) -->
+<div class="modal fade" id="previewModal" tabindex="-1" aria-labelledby="previewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="previewModalLabel">Предварительный просмотр бота</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-5">
+                        <div id="preview-carousel" class="carousel slide" data-bs-ride="carousel">
+                            <div class="carousel-inner">
+                                <!-- Здесь будут превью изображений -->
+                            </div>
+                            <button class="carousel-control-prev" type="button" data-bs-target="#preview-carousel" data-bs-slide="prev">
+                                <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                                <span class="visually-hidden">Предыдущий</span>
+                            </button>
+                            <button class="carousel-control-next" type="button" data-bs-target="#preview-carousel" data-bs-slide="next">
+                                <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                                <span class="visually-hidden">Следующий</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-7">
+                        <h4 id="preview-name"></h4>
+                        <p class="text-muted" id="preview-category"></p>
+
+                        <div class="d-flex mb-3">
+                            <h5 id="preview-price" class="me-3"></h5>
+                            <span id="preview-discount" class="badge bg-success align-self-center"></span>
+                        </div>
+
+                        <div id="preview-description" class="mb-3"></div>
+
+                        <p><strong>Группа поддержки:</strong> <a id="preview-support" href="#" target="_blank"></a></p>
+
+                        <div class="mt-3">
+                            <h6>Файл архива:</h6>
+                            <p id="preview-archive"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div>
+                    <h5>Предпросмотр инструкции README:</h5>
+                    <div id="preview-readme" class="border p-3 mt-2 bg-light"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                <button type="button" class="btn btn-primary" id="submit-after-preview">Сохранить</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote-bs4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/lang/summernote-ru-RU.min.js"></script>
+<script src="{{ url_for('static', path='/js/bot-edit.js') }}"></script>
+<script>
+// Функция для удаления медиафайла
+function deleteMedia(mediaId, element) {
+    if (confirm('Вы уверены, что хотите удалить это изображение?')) {
+        $.ajax({
+            url: '/bots/{{ bot.id }}/media/' + mediaId,
+            type: 'DELETE',
+            success: function() {
+                $(element).parent().remove();
+                showAlert('Изображение успешно удалено', 'success');
+            },
+            error: function(error) {
+                showAlert('Ошибка при удалении изображения: ' + error.responseJSON?.detail || 'Неизвестная ошибка', 'danger');
+            }
+        });
+    }
+}
+
+// Загрузка содержимого README при загрузке страницы
+$(document).ready(function() {
+    {% if bot.readme_url %}
+    // В идеале тут должен быть запрос к API для получения содержимого README
+    // Но поскольку Telegraph API не имеет прямого метода для этого, здесь могла бы быть
+    // реализация парсинга страницы через серверный эндпоинт
+
+    // Пример:
+    // $.get('/bots/{{ bot.id }}/readme-content', function(content) {
+    //     $('#readme_content').summernote('code', content);
+    // });
+    {% endif %}
+});
+</script>
+{% endblock %}
